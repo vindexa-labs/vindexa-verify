@@ -63,4 +63,18 @@ describe("cli", () => {
     expect(r.code).toBe(EXIT.rule);
     expect(r.out).toContain("- The check is older than 10 minutes. Run it again.");
   });
+
+  it("prints JSON with --json", async () => {
+    const r = await cli([file("pay"), "--json", "--pay"]);
+    const json = JSON.parse(r.out);
+    expect(r.code).toBe(EXIT.valid);
+    expect(json).toMatchObject({ valid: true, verdict: "pay", ageMs: 5000, problems: [], exitCode: 0 });
+    expect(json.pay).toEqual({ ok: true, amount: "5", seller: "0x8366a39CC670B4001A1121B8F6A443A643e40951", problems: [] });
+  });
+
+  it("prints the problems as JSON for a changed check", async () => {
+    const r = await cli(["-", "--json"], at, JSON.stringify({ ...fixture("pay"), amount: "6" }));
+    expect(r.code).toBe(EXIT.signature);
+    expect(JSON.parse(r.out)).toMatchObject({ valid: false, problems: ["The signature does not match the check."], exitCode: 2 });
+  });
 });

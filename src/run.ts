@@ -16,10 +16,11 @@ export type Io = {
   now?: number;
 };
 
-const USAGE = `Usage: vindexa-verify <check.json|-> [--max-age <seconds>] [--signer <address>] [--pay]
+const USAGE = `Usage: vindexa-verify <check.json|-> [--max-age <seconds>] [--signer <address>] [--pay] [--json]
 
 Check a signed Vindexa verdict without the Vindexa server.
 Give - to read the check from standard input.
+Give --json to print the result as JSON.
 Give --pay to also check that the check allows a payment now (verdict pay, less than 10 minutes old).
 
 Exit codes: 0 valid, 1 valid but too old or not pay with --pay, 2 signature not valid, 3 bad input.`;
@@ -44,7 +45,7 @@ async function readCheck(path: string, stdin: () => Promise<string>): Promise<Ch
 export async function run(argv: string[], io: Io): Promise<number> {
   let args;
   try {
-    args = parseArgs({ args: argv, allowPositionals: true, options: { "max-age": { type: "string" }, signer: { type: "string" }, pay: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
+    args = parseArgs({ args: argv, allowPositionals: true, options: { "max-age": { type: "string" }, signer: { type: "string" }, pay: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
   } catch (e) {
     io.err((e as Error).message);
     io.err(USAGE);
@@ -71,6 +72,14 @@ export async function run(argv: string[], io: Io): Promise<number> {
   }
 
   const v = await verifyCheck(check, { signer, maxAgeMs, now: io.now });
+  const code = exitCode(check, v);
+  const p = values.pay && code === EXIT.valid ? await canPay(check, { signer, now: io.now }) : undefined;
+  const final = p && !p.ok ? EXIT.rule : code;
+  if (values.json) {
+    io.out(JSON.stringify({ ...v, ...(p ? { pay: p } : {}), exitCode: final }, null, 2));
+    return final;
+  }
+
   const seller = (check.seller as { address?: string } | null)?.address;
   if (v.valid) {
     io.out(v.signer === VINDEXA_SIGNER ? "Valid. Vindexa signed this check." : `Valid. ${v.signer} signed this check.`);
@@ -83,17 +92,12 @@ export async function run(argv: string[], io: Io): Promise<number> {
     io.out("Not valid.");
     for (const p of v.problems) io.out(`- ${p}`);
   }
-  const code = exitCode(check, v);
-  if (!values.pay || code !== EXIT.valid) return code;
-
-  const p = await canPay(check, { signer, now: io.now });
-  if (p.ok) {
-    io.out(`Pay:      allowed, ${p.amount} USDG to ${p.seller}`);
-    return EXIT.valid;
+  if (p?.ok) io.out(`Pay:      allowed, ${p.amount} USDG to ${p.seller}`);
+  else if (p) {
+    io.out("Pay:      not allowed");
+    for (const problem of p.problems) io.out(`- ${problem}`);
   }
-  io.out("Pay:      not allowed");
-  for (const problem of p.problems) io.out(`- ${problem}`);
-  return EXIT.rule;
+  return final;
 }
 
 function exitCode(check: Check, v: Awaited<ReturnType<typeof verifyCheck>>): number {
