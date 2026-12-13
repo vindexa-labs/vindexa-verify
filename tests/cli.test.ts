@@ -6,10 +6,10 @@ import { fixture } from "./helpers.js";
 const file = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.json`, import.meta.url));
 const at = Date.parse(fixture("pay").checkedAt as string);
 
-async function cli(args: string[], now = at + 5000) {
+async function cli(args: string[], now = at + 5000, stdin?: string) {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await run(args, { out: (l) => out.push(l), err: (l) => err.push(l), now });
+  const code = await run(args, { out: (l) => out.push(l), err: (l) => err.push(l), now, stdin: async () => stdin ?? "" });
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 
@@ -30,5 +30,18 @@ describe("cli", () => {
 
   it("exits 3 for a file that is not there", async () => {
     expect((await cli(["nope.json"])).code).toBe(EXIT.input);
+  });
+
+  it("reads the check from standard input with -", async () => {
+    const stop = fixture("stop");
+    const r = await cli(["-"], Date.parse(stop.checkedAt as string) + 5000, JSON.stringify(stop));
+    expect(r.code).toBe(EXIT.valid);
+    expect(r.out).toContain("Verdict:  stop");
+  });
+
+  it("exits 3 when standard input is not JSON", async () => {
+    const r = await cli(["-"], at, "not json");
+    expect(r.code).toBe(EXIT.input);
+    expect(r.err).toBe("The check is not valid JSON.");
   });
 });

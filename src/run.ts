@@ -10,20 +10,29 @@ export const EXIT = { valid: 0, rule: 1, signature: 2, input: 3 } as const;
 export type Io = {
   out: (line: string) => void;
   err: (line: string) => void;
+  /** Reads all of standard input. Used when the file is "-". */
+  stdin?: () => Promise<string>;
   now?: number;
 };
 
-const USAGE = `Usage: vindexa-verify <check.json> [--max-age <seconds>] [--signer <address>]
+const USAGE = `Usage: vindexa-verify <check.json|-> [--max-age <seconds>] [--signer <address>]
 
 Check a signed Vindexa verdict without the Vindexa server.
+Give - to read the check from standard input.
 
 Exit codes: 0 valid, 1 valid but too old, 2 signature not valid, 3 bad input.`;
 
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const c of process.stdin) chunks.push(c as Buffer);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 class InputError extends Error {}
 
-async function readCheck(path: string): Promise<Check> {
+async function readCheck(path: string, stdin: () => Promise<string>): Promise<Check> {
   let text: string;
-  try { text = await readFile(path, "utf8"); } catch { throw new InputError(`Cannot read ${path}.`); }
+  try { text = path === "-" ? await stdin() : await readFile(path, "utf8"); } catch { throw new InputError(path === "-" ? "Cannot read standard input." : `Cannot read ${path}.`); }
   let json: unknown;
   try { json = JSON.parse(text); } catch { throw new InputError("The check is not valid JSON."); }
   if (typeof json !== "object" || json === null || Array.isArray(json)) throw new InputError("The check must be a JSON object.");
@@ -53,7 +62,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
   const signer = values.signer === undefined ? VINDEXA_SIGNER : getAddress(values.signer);
 
   let check: Check;
-  try { check = await readCheck(positionals[0]!); } catch (e) {
+  try { check = await readCheck(positionals[0]!, io.stdin ?? readStdin); } catch (e) {
     if (!(e instanceof InputError)) throw e;
     io.err(e.message);
     return EXIT.input;
