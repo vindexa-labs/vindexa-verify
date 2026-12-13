@@ -7,9 +7,21 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist"],
-  "engines": { "node": ">=20" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "vindexa-verify": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsup",
     "test": "vitest run --exclude tests/live.test.ts",
@@ -17,7 +29,15 @@
     "typecheck": "tsc --noEmit",
     "prepare": "tsup"
   },
-  "keywords": ["vindexa", "ai-agents", "robinhood-chain", "usdg", "eip-191", "signature", "verify"],
+  "keywords": [
+    "vindexa",
+    "ai-agents",
+    "robinhood-chain",
+    "usdg",
+    "eip-191",
+    "signature",
+    "verify"
+  ],
   "dependencies": {
     "viem": "2.58.6"
   },

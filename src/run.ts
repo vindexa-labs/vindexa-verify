@@ -1,0 +1,83 @@
+import { readFile } from "node:fs/promises";
+import { parseArgs } from "node:util";
+import { getAddress, isAddress } from "viem";
+import type { Check } from "./message.js";
+import { VINDEXA_SIGNER } from "./signer.js";
+import { verifyCheck } from "./verify.js";
+
+export const EXIT = { valid: 0, rule: 1, signature: 2, input: 3 } as const;
+
+export type Io = {
+  out: (line: string) => void;
+  err: (line: string) => void;
+  now?: number;
+};
+
+const USAGE = `Usage: vindexa-verify <check.json> [--max-age <seconds>] [--signer <address>]
+
+Check a signed Vindexa verdict without the Vindexa server.
+
+Exit codes: 0 valid, 1 valid but too old, 2 signature not valid, 3 bad input.`;
+
+class InputError extends Error {}
+
+async function readCheck(path: string): Promise<Check> {
+  let text: string;
+  try { text = await readFile(path, "utf8"); } catch { throw new InputError(`Cannot read ${path}.`); }
+  let json: unknown;
+  try { json = JSON.parse(text); } catch { throw new InputError("The check is not valid JSON."); }
+  if (typeof json !== "object" || json === null || Array.isArray(json)) throw new InputError("The check must be a JSON object.");
+  return json as Check;
+}
+
+export async function run(argv: string[], io: Io): Promise<number> {
+  let args;
+  try {
+    args = parseArgs({ args: argv, allowPositionals: true, options: { "max-age": { type: "string" }, signer: { type: "string" }, help: { type: "boolean", short: "h" } } });
+  } catch (e) {
+    io.err((e as Error).message);
+    io.err(USAGE);
+    return EXIT.input;
+  }
+  const { values, positionals } = args;
+  if (values.help) { io.out(USAGE); return EXIT.valid; }
+  if (positionals.length !== 1) { io.err(USAGE); return EXIT.input; }
+
+  let maxAgeMs: number | undefined;
+  if (values["max-age"] !== undefined) {
+    const s = Number(values["max-age"]);
+    if (!Number.isFinite(s) || s < 0) { io.err("Give --max-age as a number of seconds."); return EXIT.input; }
+    maxAgeMs = s * 1000;
+  }
+  if (values.signer !== undefined && !isAddress(values.signer)) { io.err("Give --signer as an address (0x and 40 hex characters)."); return EXIT.input; }
+  const signer = values.signer === undefined ? VINDEXA_SIGNER : getAddress(values.signer);
+
+  let check: Check;
+  try { check = await readCheck(positionals[0]!); } catch (e) {
+    if (!(e instanceof InputError)) throw e;
+    io.err(e.message);
+    return EXIT.input;
+  }
+
+  const v = await verifyCheck(check, { signer, maxAgeMs, now: io.now });
+  const seller = (check.seller as { address?: string } | null)?.address;
+  if (v.valid) {
+    io.out(v.signer === VINDEXA_SIGNER ? "Valid. Vindexa signed this check." : `Valid. ${v.signer} signed this check.`);
+    io.out(`Verdict:  ${v.verdict}`);
+    if (seller) io.out(`Seller:   ${seller}`);
+    io.out(`Amount:   ${check.amount === null ? "none" : `${check.amount} USDG`}`);
+    io.out(`Checked:  ${check.checkedAt} (${Math.round((v.ageMs ?? 0) / 1000)} s ago)`);
+    io.out(`Signer:   ${v.signer}`);
+  } else {
+    io.out("Not valid.");
+    for (const p of v.problems) io.out(`- ${p}`);
+  }
+  return exitCode(check, v);
+}
+
+function exitCode(check: Check, v: Awaited<ReturnType<typeof verifyCheck>>): number {
+  if (v.valid) return EXIT.valid;
+  if (v.ageMs === null || v.problems.some((p) => p.startsWith("The check does not have"))) return EXIT.input;
+  if (v.recovered !== v.signer || check.signer !== v.signer) return EXIT.signature;
+  return EXIT.rule;
+}
