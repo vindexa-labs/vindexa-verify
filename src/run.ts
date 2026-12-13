@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { getAddress, isAddress } from "viem";
+import { missingFields } from "./fields.js";
 import type { Check } from "./message.js";
 import { canPay } from "./pay.js";
 import { VINDEXA_SIGNER } from "./signer.js";
@@ -102,7 +103,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
 
 function exitCode(check: Check, v: Awaited<ReturnType<typeof verifyCheck>>): number {
   if (v.valid) return EXIT.valid;
-  if (v.ageMs === null || v.problems.some((p) => p.startsWith("The check does not have"))) return EXIT.input;
+  if (v.ageMs === null || missingFields(check).length) return EXIT.input;
   if (v.recovered !== v.signer || check.signer !== v.signer) return EXIT.signature;
   return EXIT.rule;
 }
