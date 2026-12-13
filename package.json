@@ -17,7 +17,8 @@
     "vindexa-verify": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "page"
   ],
   "engines": {
     "node": ">=20"

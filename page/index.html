@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify a Vindexa check</title>
+<style>
+  :root { color-scheme: dark; --bg: #000; --fg: #fff; --dim: #9a9a9a; --line: #262626; --mint: #3CE6A0; --review: #F2B84B; --stop: #F0584A; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
+  h1 { font-size: 28px; font-weight: 600; margin: 0 0 8px; }
+  p { color: var(--dim); margin: 0 0 24px; }
+  label { display: block; font-size: 13px; color: var(--dim); margin: 16px 0 6px; }
+  textarea, input { width: 100%; background: #0b0b0b; color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  textarea { min-height: 220px; resize: vertical; }
+  textarea:focus, input:focus { outline: none; border-color: var(--mint); }
+  .row { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+  button { margin-top: 20px; background: var(--mint); color: #000; border: 0; border-radius: 8px; padding: 12px 20px; font: 600 15px system-ui, sans-serif; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  #result { margin-top: 28px; border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  #result[hidden] { display: none; }
+  #status { font-size: 20px; font-weight: 600; margin: 0 0 12px; }
+  .ok { color: var(--mint); } .bad { color: var(--stop); } .pay { color: var(--mint); } .review { color: var(--review); } .stop { color: var(--stop); }
+  dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; margin: 0; }
+  dt { color: var(--dim); } dd { margin: 0; word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+  ul { margin: 12px 0 0; padding-left: 20px; }
+  footer { margin-top: 40px; font-size: 13px; color: var(--dim); }
+  a { color: var(--mint); }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } dl { grid-template-columns: 1fr; } dt { margin-top: 6px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Verify a Vindexa check</h1>
+  <p>Paste a check from dapp.vindexa.app. This page checks the signature in your browser. It sends nothing to any server.</p>
+
+  <label for="check">Check (JSON, as the API sent it)</label>
+  <textarea id="check" spellcheck="false" placeholder='{"verdict":"pay","reasons":[...],"signature":"0x...","signer":"0x..."}'></textarea>
+
+  <div class="row">
+    <div>
+      <label for="signer">Signer you trust</label>
+      <input id="signer" spellcheck="false">
+    </div>
+    <div>
+      <label for="maxAge">Max age in seconds (optional)</label>
+      <input id="maxAge" inputmode="decimal">
+    </div>
+  </div>
+
+  <button id="go" type="button">Verify</button>
+
+  <section id="result" hidden aria-live="polite">
+    <h2 id="status"></h2>
+    <dl id="facts"></dl>
+    <ul id="problems"></ul>
+  </section>
+
+  <footer>Do not re-order or re-format the keys of the check. The signature covers the exact key order. App: <a href="https://dapp.vindexa.app">dapp.vindexa.app</a>. Docs: <a href="https://docs.vindexa.app">docs.vindexa.app</a>.</footer>
+</main>
+
+<script src="../dist/verify.browser.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const V = window.VindexaVerify;
+
+  function show(ok, title, facts, problems) {
+    $("result").hidden = false;
+    $("status").textContent = title;
+    $("status").className = ok ? "ok" : "bad";
+    $("facts").replaceChildren();
+    for (const [k, v, cls] of facts) {
+      const dt = document.createElement("dt"); dt.textContent = k;
+      const dd = document.createElement("dd"); dd.textContent = v; if (cls) dd.className = cls;
+      $("facts").append(dt, dd);
+    }
+    $("problems").replaceChildren(...problems.map((p) => { const li = document.createElement("li"); li.textContent = p; return li; }));
+  }
+
+  if (!V) {
+    show(false, "The verifier did not load.", [], ["Run pnpm build. The page needs dist/verify.browser.js next to it."]);
+    $("go").disabled = true;
+  } else {
+    $("signer").value = V.VINDEXA_SIGNER;
+  }
+
+  $("go").addEventListener("click", async () => {
+    let check;
+    try { check = JSON.parse($("check").value); } catch { return show(false, "Not valid.", [], ["The check is not valid JSON."]); }
+    if (typeof check !== "object" || check === null || Array.isArray(check)) return show(false, "Not valid.", [], ["The check must be a JSON object."]);
+
+    const opts = { signer: $("signer").value.trim() || V.VINDEXA_SIGNER };
+    const maxAge = $("maxAge").value.trim();
+    if (maxAge) {
+      const s = Number(maxAge);
+      if (!Number.isFinite(s) || s < 0) return show(false, "Not valid.", [], ["Give the max age as a number of seconds."]);
+      opts.maxAgeMs = s * 1000;
+    }
+
+    let r, pay;
+    try { r = await V.verifyCheck(check, opts); pay = await V.canPay(check, { signer: opts.signer }); }
+    catch (e) { return show(false, "Not valid.", [], [e.message]); }
+
+    const seller = check.seller && typeof check.seller.address === "string" ? check.seller.address : "none";
+    const age = r.ageMs === null ? "unknown" : `${Math.round(r.ageMs / 1000)} s ago`;
+    show(r.valid, r.valid ? "Valid. The signer you trust signed this check." : "Not valid.", [
+      ["Verdict", r.verdict ?? "none", r.verdict],
+      ["Seller", seller],
+      ["Amount", check.amount ? `${check.amount} USDG` : "none"],
+      ["Checked", `${check.checkedAt} (${age})`],
+      ["Signed by", r.recovered ?? "unknown"],
+      ["Pay now", pay.ok ? `Allowed: ${pay.amount} USDG to ${pay.seller}` : "Not allowed"],
+    ], r.valid ? (pay.ok ? [] : pay.problems) : r.problems);
+  });
+</script>
+</body>
+</html>
