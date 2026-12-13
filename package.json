@@ -1,0 +1,31 @@
+{
+  "name": "vindexa-verify",
+  "version": "0.5.0",
+  "description": "Check a signed Vindexa verdict without trusting the Vindexa server. Library, CLI and a static page.",
+  "license": "Apache-2.0",
+  "author": "Vindexa",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run --exclude tests/live.test.ts",
+    "test:live": "vitest run tests/live.test.ts",
+    "typecheck": "tsc --noEmit",
+    "prepare": "tsup"
+  },
+  "keywords": ["vindexa", "ai-agents", "robinhood-chain", "usdg", "eip-191", "signature", "verify"],
+  "dependencies": {
+    "viem": "2.58.6"
+  },
+  "devDependencies": {
+    "@types/node": "26.1.1",
+    "tsup": "8.5.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.10"
+  },
+  "packageManager": "pnpm@12.16.1"
+}
