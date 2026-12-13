@@ -40,3 +40,11 @@ describe("future", () => {
     expect((await verifyCheck(check, { now: at, maxAgeMs: 0 })).valid).toBe(true);
   });
 });
+
+describe("age words", () => {
+  it("says second for 1 and seconds for other values", () => {
+    expect(PROBLEM.tooOld(1000)).toBe("The check is older than 1 second.");
+    expect(PROBLEM.tooOld(600_000)).toBe("The check is older than 600 seconds.");
+    expect(PROBLEM.tooOld(500)).toBe("The check is older than 0.5 seconds.");
+  });
+});

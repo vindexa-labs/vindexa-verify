@@ -25,7 +25,7 @@ describe("cli", () => {
   it("exits 1 when the check is older than --max-age", async () => {
     const r = await cli([file("pay"), "--max-age", "1"]);
     expect(r.code).toBe(EXIT.rule);
-    expect(r.out).toContain("- The check is older than 1 seconds.");
+    expect(r.out).toContain("- The check is older than 1 second.");
   });
 
   it("exits 3 for a file that is not there", async () => {

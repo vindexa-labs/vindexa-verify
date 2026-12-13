@@ -29,7 +29,7 @@ export const PROBLEM = {
   signature: "The signature does not match the check.",
   signer: "The signer is not the Vindexa signer.",
   badTime: "The check time is not a valid date.",
-  tooOld: (maxAgeMs: number) => `The check is older than ${maxAgeMs / 1000} seconds.`,
+  tooOld: (maxAgeMs: number) => `The check is older than ${maxAgeMs / 1000} second${maxAgeMs === 1000 ? "" : "s"}.`,
   future: "The check time is in the future.",
   missing: (fields: string[]) => `The check does not have these fields: ${fields.join(", ")}.`,
 } as const;
