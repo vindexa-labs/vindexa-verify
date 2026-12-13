@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { getAddress, isAddress } from "viem";
 import type { Check } from "./message.js";
+import { canPay } from "./pay.js";
 import { VINDEXA_SIGNER } from "./signer.js";
 import { verifyCheck } from "./verify.js";
 
@@ -15,12 +16,13 @@ export type Io = {
   now?: number;
 };
 
-const USAGE = `Usage: vindexa-verify <check.json|-> [--max-age <seconds>] [--signer <address>]
+const USAGE = `Usage: vindexa-verify <check.json|-> [--max-age <seconds>] [--signer <address>] [--pay]
 
 Check a signed Vindexa verdict without the Vindexa server.
 Give - to read the check from standard input.
+Give --pay to also check that the check allows a payment now (verdict pay, less than 10 minutes old).
 
-Exit codes: 0 valid, 1 valid but too old, 2 signature not valid, 3 bad input.`;
+Exit codes: 0 valid, 1 valid but too old or not pay with --pay, 2 signature not valid, 3 bad input.`;
 
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
@@ -42,7 +44,7 @@ async function readCheck(path: string, stdin: () => Promise<string>): Promise<Ch
 export async function run(argv: string[], io: Io): Promise<number> {
   let args;
   try {
-    args = parseArgs({ args: argv, allowPositionals: true, options: { "max-age": { type: "string" }, signer: { type: "string" }, help: { type: "boolean", short: "h" } } });
+    args = parseArgs({ args: argv, allowPositionals: true, options: { "max-age": { type: "string" }, signer: { type: "string" }, pay: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
   } catch (e) {
     io.err((e as Error).message);
     io.err(USAGE);
@@ -81,7 +83,17 @@ export async function run(argv: string[], io: Io): Promise<number> {
     io.out("Not valid.");
     for (const p of v.problems) io.out(`- ${p}`);
   }
-  return exitCode(check, v);
+  const code = exitCode(check, v);
+  if (!values.pay || code !== EXIT.valid) return code;
+
+  const p = await canPay(check, { signer, now: io.now });
+  if (p.ok) {
+    io.out(`Pay:      allowed, ${p.amount} USDG to ${p.seller}`);
+    return EXIT.valid;
+  }
+  io.out("Pay:      not allowed");
+  for (const problem of p.problems) io.out(`- ${problem}`);
+  return EXIT.rule;
 }
 
 function exitCode(check: Check, v: Awaited<ReturnType<typeof verifyCheck>>): number {

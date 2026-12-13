@@ -44,4 +44,23 @@ describe("cli", () => {
     expect(r.code).toBe(EXIT.input);
     expect(r.err).toBe("The check is not valid JSON.");
   });
+
+  it("allows a payment with --pay for a fresh pay check", async () => {
+    const r = await cli([file("pay"), "--pay"]);
+    expect(r.code).toBe(EXIT.valid);
+    expect(r.out).toContain("Pay:      allowed, 5 USDG to 0x8366a39CC670B4001A1121B8F6A443A643e40951");
+  });
+
+  it("exits 1 with --pay for a stop check", async () => {
+    const stop = fixture("stop");
+    const r = await cli([file("stop"), "--pay"], Date.parse(stop.checkedAt as string) + 1000);
+    expect(r.code).toBe(EXIT.rule);
+    expect(r.out).toContain("- The verdict is stop. Only a pay verdict gets a payment.");
+  });
+
+  it("exits 1 with --pay for a pay check older than 10 minutes", async () => {
+    const r = await cli([file("pay"), "--pay"], at + 10 * 60 * 1000);
+    expect(r.code).toBe(EXIT.rule);
+    expect(r.out).toContain("- The check is older than 10 minutes. Run it again.");
+  });
 });
