@@ -1,3 +1,4 @@
+import { missingFields } from "./fields.js";
 import { type Check } from "./message.js";
 import { recoverSigner } from "./recover.js";
 import { VINDEXA_SIGNER } from "./signer.js";
@@ -21,11 +22,14 @@ export type VerifyResult = {
 export const PROBLEM = {
   signature: "The signature does not match the check.",
   signer: "The signer is not the Vindexa signer.",
+  missing: (fields: string[]) => `The check does not have these fields: ${fields.join(", ")}.`,
 } as const;
 
 export async function verifyCheck(check: Check, opts: VerifyOptions = {}): Promise<VerifyResult> {
   const signer = opts.signer ?? VINDEXA_SIGNER;
   const problems: string[] = [];
+  const missing = missingFields(check);
+  if (missing.length) problems.push(PROBLEM.missing(missing));
   const recovered = await recoverSigner(check);
   if (recovered === null || recovered !== check.signer) problems.push(PROBLEM.signature);
   if (check.signer !== signer) problems.push(PROBLEM.signer);
