@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: CLI checks the signed checks
+        run: |
+          node dist/cli.js tests/fixtures/pay.json
+          set +e
+          node dist/cli.js tests/fixtures/pay.json --max-age 60; test $? -eq 1 || exit 1
+          node dist/cli.js tests/fixtures/stop.json --pay; test $? -eq 1 || exit 1
+          sed 's/"verdict":"stop"/"verdict":"pay"/' tests/fixtures/stop.json | node dist/cli.js -; test $? -eq 2 || exit 1
+          echo '[]' | node dist/cli.js -; test $? -eq 3 || exit 1
+      - name: The browser bundle is there
+        run: test -s dist/verify.browser.js
+
+  live:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:live
