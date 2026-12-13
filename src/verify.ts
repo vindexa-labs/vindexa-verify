@@ -1,10 +1,11 @@
+import { getAddress, isAddress } from "viem";
 import { missingFields } from "./fields.js";
 import { type Check } from "./message.js";
 import { recoverSigner } from "./recover.js";
 import { VINDEXA_SIGNER } from "./signer.js";
 
 export type VerifyOptions = {
-  /** The address you trust. Default: VINDEXA_SIGNER. */
+  /** The address you trust, in any letter case. Default: VINDEXA_SIGNER. */
   signer?: `0x${string}`;
   /** A check older than this many milliseconds is not valid. Default: no limit. */
   maxAgeMs?: number;
@@ -35,7 +36,9 @@ export const PROBLEM = {
 } as const;
 
 export async function verifyCheck(check: Check, opts: VerifyOptions = {}): Promise<VerifyResult> {
-  const signer = opts.signer ?? VINDEXA_SIGNER;
+  if (opts.signer !== undefined && !isAddress(opts.signer, { strict: false })) throw new TypeError("Give the signer as an address (0x and 40 hex characters).");
+  // The server sends the signer in checksum form, so compare in that form.
+  const signer = opts.signer === undefined ? VINDEXA_SIGNER : getAddress(opts.signer);
   const problems: string[] = [];
   const missing = missingFields(check);
   if (missing.length) problems.push(PROBLEM.missing(missing));
