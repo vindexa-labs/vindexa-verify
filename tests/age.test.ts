@@ -28,3 +28,15 @@ describe("age", () => {
     expect(r.problems).toContain(PROBLEM.badTime);
   });
 });
+
+describe("future", () => {
+  it("fails a check made after now", async () => {
+    const r = await verifyCheck(check, { now: at - 1 });
+    expect(r.ageMs).toBe(-1);
+    expect(r.problems).toEqual([PROBLEM.future]);
+  });
+
+  it("accepts a check made at now", async () => {
+    expect((await verifyCheck(check, { now: at, maxAgeMs: 0 })).valid).toBe(true);
+  });
+});

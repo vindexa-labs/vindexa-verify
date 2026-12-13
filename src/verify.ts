@@ -30,6 +30,7 @@ export const PROBLEM = {
   signer: "The signer is not the Vindexa signer.",
   badTime: "The check time is not a valid date.",
   tooOld: (maxAgeMs: number) => `The check is older than ${maxAgeMs / 1000} seconds.`,
+  future: "The check time is in the future.",
   missing: (fields: string[]) => `The check does not have these fields: ${fields.join(", ")}.`,
 } as const;
 
@@ -46,7 +47,8 @@ export async function verifyCheck(check: Check, opts: VerifyOptions = {}): Promi
   const ageMs = Number.isNaN(at) ? null : (opts.now ?? Date.now()) - at;
   if (ageMs === null) {
     if ("checkedAt" in check) problems.push(PROBLEM.badTime);
-  } else if (opts.maxAgeMs !== undefined && ageMs > opts.maxAgeMs) problems.push(PROBLEM.tooOld(opts.maxAgeMs));
+  } else if (ageMs < 0) problems.push(PROBLEM.future);
+  else if (opts.maxAgeMs !== undefined && ageMs > opts.maxAgeMs) problems.push(PROBLEM.tooOld(opts.maxAgeMs));
   return {
     valid: problems.length === 0,
     signer,
